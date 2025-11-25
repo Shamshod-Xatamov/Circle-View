@@ -45,6 +45,7 @@ export interface RenderItem {
     innerR: number;
     outerR: number;
     effectiveColor: string; // The color to render (inherited or own)
+    isDimmed?: boolean; // If true, render with reduced opacity
 }
 
 export interface ContextMenuState {

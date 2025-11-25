@@ -4,7 +4,7 @@ import { Goal, ActionItem, Comment, Attachment } from '../types';
 import { 
     User, Calendar, Tag, Palette, 
     AlignLeft, MessageSquare, Paperclip, Plus, 
-    Circle, CheckSquare, Trash2, Send, File, Square, GripVertical
+    Circle, CheckSquare, Trash2, Send, File, Square
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -29,21 +29,26 @@ const Sidebar: React.FC<SidebarProps> = ({ goal, isRoot, onUpdate, onAddSubgoal,
     useEffect(() => {
         const handleMouseMove = (e: MouseEvent) => {
             if (!isResizing) return;
-            // Since sidebar is on the right, width is Window Width - Mouse X
-            const newWidth = window.innerWidth - e.clientX;
+            
+            // Calculate new width based on mouse position from right edge
+            // Logic: Total Window Width - Current Mouse X Position = Width of right sidebar
+            const rawWidth = window.innerWidth - e.clientX;
+            
             // Clamp width between 300px and 800px
-            if (newWidth >= 300 && newWidth <= 800) {
-                setWidth(newWidth);
-            }
+            const newWidth = Math.max(300, Math.min(rawWidth, 800));
+            
+            setWidth(newWidth);
         };
 
         const handleMouseUp = () => {
             setIsResizing(false);
             document.body.style.cursor = 'default';
+            document.body.style.userSelect = 'auto'; // Re-enable selection
         };
 
         if (isResizing) {
             document.body.style.cursor = 'ew-resize';
+            document.body.style.userSelect = 'none'; // Disable selection while dragging
             window.addEventListener('mousemove', handleMouseMove);
             window.addEventListener('mouseup', handleMouseUp);
         }
@@ -62,10 +67,11 @@ const Sidebar: React.FC<SidebarProps> = ({ goal, isRoot, onUpdate, onAddSubgoal,
             >
                 {/* Resize Handle */}
                 <div 
-                    className="absolute left-0 top-0 bottom-0 w-1 cursor-ew-resize hover:bg-blue-500/50 transition-colors z-50 flex items-center justify-center group"
-                    onMouseDown={() => setIsResizing(true)}
+                    className={`absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-blue-500/20 transition-colors z-50 flex items-center justify-center group ${isResizing ? 'bg-blue-500/20' : ''}`}
+                    onMouseDown={(e) => { e.preventDefault(); setIsResizing(true); }}
+                    title="Drag to resize"
                 >
-                     <div className="h-8 w-1 bg-gray-700 rounded-full group-hover:bg-blue-400 transition-colors opacity-0 group-hover:opacity-100" />
+                     <div className={`h-12 w-1 bg-gray-600 rounded-full transition-all duration-300 ${isResizing ? 'bg-blue-400 opacity-100 scale-y-110' : 'group-hover:bg-blue-400 opacity-30 group-hover:opacity-100'}`} />
                 </div>
                 <p>Select a goal to edit details</p>
             </div>
@@ -126,15 +132,16 @@ const Sidebar: React.FC<SidebarProps> = ({ goal, isRoot, onUpdate, onAddSubgoal,
     return (
         <div 
             ref={sidebarRef}
-            className="flex flex-col h-full shadow-2xl relative transition-none" 
+            className="flex flex-col h-full shadow-2xl relative transition-none border-l border-gray-800" 
             style={{ width: width, backgroundColor: darkBg }}
         >
             {/* RESIZE HANDLE */}
             <div 
-                className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-blue-500/50 transition-colors z-50 flex items-center justify-center group"
+                className={`absolute -left-1 top-0 bottom-0 w-3 cursor-ew-resize hover:bg-blue-500/10 transition-colors z-50 flex items-center justify-center group ${isResizing ? 'bg-blue-500/10' : ''}`}
                 onMouseDown={(e) => { e.preventDefault(); setIsResizing(true); }}
+                title="Drag to resize"
             >
-                <div className="h-8 w-0.5 bg-gray-600 rounded-full group-hover:bg-blue-400 transition-colors opacity-0 group-hover:opacity-100" />
+                <div className={`h-12 w-1 bg-gray-500 rounded-full transition-all duration-300 ${isResizing ? 'bg-blue-400 opacity-100 scale-y-110' : 'group-hover:bg-blue-400 opacity-40 group-hover:opacity-100'}`} />
             </div>
 
             {/* 1. HEADER */}
@@ -156,7 +163,7 @@ const Sidebar: React.FC<SidebarProps> = ({ goal, isRoot, onUpdate, onAddSubgoal,
             </div>
 
             {/* 2. PROPERTIES PANEL */}
-            <div className="px-6 py-6 space-y-6 border-b border-gray-800 flex-shrink-0">
+            <div className="px-6 py-6 space-y-6 border-b border-gray-800 flex-shrink-0 bg-[#1e222b]">
                 
                 {/* Importance Slider */}
                 <div className="space-y-1">

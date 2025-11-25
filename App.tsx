@@ -1,12 +1,12 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Goal, RenderItem, ContextMenuState } from './types';
 import { findNode, findPath, updateNodeInTree, addChildToNode, deleteNodeFromTree, findParent } from './utils/treeHelpers';
 import GoalSlice from './components/GoalSlice';
 import CenterGoal from './components/CenterGoal';
 import ContextMenu from './components/ContextMenu';
 import Sidebar from './components/Sidebar';
-import { ChevronRight, Home, Plus, CornerDownRight, ArrowRightFromLine } from 'lucide-react';
+import { ChevronRight, Home, CornerDownRight, ArrowRightFromLine, Filter, CalendarClock } from 'lucide-react';
 
 // Get today's date formatted
 const today = new Date().toISOString().split('T')[0];
@@ -45,17 +45,47 @@ const initialData: Goal = {
     ]
 };
 
+type FilterType = 'all' | 'overdue' | 'week' | 'month';
+
 const App: React.FC = () => {
     // --- STATE ---
     const [data, setData] = useState<Goal>(initialData);
     const [focusedId, setFocusedId] = useState<string>('root'); 
     const [selectedId, setSelectedId] = useState<string>('root'); 
     const [contextMenu, setContextMenu] = useState<ContextMenuState>({ visible: false, x: 0, y: 0, targetId: null });
+    const [filter, setFilter] = useState<FilterType>('all');
 
     // --- MEMOIZED HELPERS ---
     const focusedGoal = useMemo(() => findNode(data, focusedId), [data, focusedId]);
     const selectedGoal = useMemo(() => findNode(data, selectedId), [data, selectedId]);
     const breadcrumbs = useMemo(() => findPath(data, focusedId) || [], [data, focusedId]);
+
+    // --- FILTER LOGIC ---
+    const checkFilter = (goal: Goal, type: FilterType): boolean => {
+        if (type === 'all') return true;
+        if (!goal.dueDate) return false;
+
+        const due = new Date(goal.dueDate);
+        const now = new Date();
+        now.setHours(0,0,0,0);
+        due.setHours(0,0,0,0);
+
+        if (type === 'overdue') return due < now;
+        
+        if (type === 'week') {
+            const endOfWeek = new Date(now);
+            endOfWeek.setDate(now.getDate() + 7);
+            return due >= now && due <= endOfWeek;
+        }
+
+        if (type === 'month') {
+            const endOfMonth = new Date(now);
+            endOfMonth.setDate(now.getDate() + 30);
+            return due >= now && due <= endOfMonth;
+        }
+
+        return false;
+    };
 
     // --- CHART CALCULATION ---
     const renderItems: RenderItem[] = useMemo(() => {
@@ -68,17 +98,11 @@ const App: React.FC = () => {
         // Default color fallback
         const DEFAULT_COLOR = "#9ca3af";
 
-        // We need to know the parent color of the focused goal to start inheritance correctly 
-        // if the focused goal itself has no color.
-        // For simplicity in this view, we assume the focused root calculates its own color or uses default,
-        // and children inherit from there.
         const startColor = focusedGoal.color || DEFAULT_COLOR;
 
         const processLevel = (node: Goal, startAngle: number, endAngle: number, depth: number, parentColor: string) => {
             if (depth > 3) return; // Limit visual depth
 
-            // Color Inheritance Logic:
-            // If node has a color, use it. Else use parentColor.
             const myEffectiveColor = node.color || parentColor;
 
             // Calculate Total Importance
@@ -92,8 +116,10 @@ const App: React.FC = () => {
                 const span = (endAngle - startAngle) * (weight / safeTotal);
                 const end = currentAngle + span;
 
-                // Determine child color for inheritance
                 const childEffectiveColor = child.color || myEffectiveColor;
+
+                // Filter check
+                const isMatching = checkFilter(child, filter);
 
                 items.push({
                     goal: child,
@@ -101,7 +127,8 @@ const App: React.FC = () => {
                     end: end,
                     innerR: CENTER_R + (depth * LEVEL_DEPTH),
                     outerR: CENTER_R + ((depth + 1) * LEVEL_DEPTH),
-                    effectiveColor: childEffectiveColor
+                    effectiveColor: childEffectiveColor,
+                    isDimmed: filter !== 'all' && !isMatching
                 });
 
                 if (child.children.length > 0) {
@@ -115,7 +142,7 @@ const App: React.FC = () => {
             processLevel(focusedGoal, 0, 360, 0, startColor);
         }
         return items;
-    }, [focusedGoal]);
+    }, [focusedGoal, filter]);
 
     // --- HANDLERS ---
 
@@ -172,8 +199,6 @@ const App: React.FC = () => {
     const handleContextMenuColorChange = (color: string) => {
         if (contextMenu.targetId) {
             setData(prev => updateNodeInTree(prev, contextMenu.targetId!, { color }));
-            // We do not close menu immediately to allow multiple clicks, 
-            // but in a typical app maybe we do. Let's close it for cleaner UX.
             setContextMenu(prev => ({ ...prev, visible: false }));
         }
     };
@@ -188,13 +213,7 @@ const App: React.FC = () => {
         }
     };
 
-    // --- EFFECTS ---
-    useEffect(() => {
-        const closeMenu = () => setContextMenu(prev => ({ ...prev, visible: false }));
-        window.addEventListener('click', closeMenu);
-        return () => window.removeEventListener('click', closeMenu);
-    }, []);
-
+    // --- RENDER ---
     const canAddSibling = selectedId !== 'root';
 
     return (
@@ -203,8 +222,9 @@ const App: React.FC = () => {
             {/* MAIN AREA */}
             <div className="flex-1 flex flex-col relative" onClick={handleBackgroundClick}>
                 
-                {/* Breadcrumbs Header */}
-                <div className="h-16 px-6 flex items-center border-b border-gray-800 z-10 bg-gray-900/95 backdrop-blur">
+                {/* Header: Breadcrumbs & Filters */}
+                <div className="h-16 px-6 flex items-center justify-between border-b border-gray-800 z-10 bg-gray-900/95 backdrop-blur">
+                    {/* Breadcrumbs */}
                     <div className="flex items-center gap-1 text-sm text-gray-400">
                         <button 
                             onClick={() => setFocusedId('root')}
@@ -222,6 +242,32 @@ const App: React.FC = () => {
                                     {node.name}
                                 </button>
                             </React.Fragment>
+                        ))}
+                    </div>
+
+                    {/* Filter Controls */}
+                    <div className="flex items-center gap-2 bg-gray-800/80 p-1 rounded-lg border border-gray-700/50">
+                        <div className="flex items-center text-gray-500 px-2 gap-1 border-r border-gray-700 mr-1">
+                            <CalendarClock size={14} />
+                            <span className="text-xs uppercase font-bold tracking-wider">Due</span>
+                        </div>
+                        {[
+                            { id: 'all', label: 'All' },
+                            { id: 'overdue', label: 'Overdue' },
+                            { id: 'week', label: 'This Week' },
+                            { id: 'month', label: 'This Month' },
+                        ].map((f) => (
+                            <button
+                                key={f.id}
+                                onClick={() => setFilter(f.id as FilterType)}
+                                className={`px-3 py-1 text-xs rounded-md transition-all font-medium ${
+                                    filter === f.id 
+                                        ? 'bg-blue-600 text-white shadow-md' 
+                                        : 'text-gray-400 hover:text-gray-200 hover:bg-gray-700'
+                                }`}
+                            >
+                                {f.label}
+                            </button>
                         ))}
                     </div>
                 </div>
@@ -253,7 +299,13 @@ const App: React.FC = () => {
 
                      {/* SVG Chart */}
                     <div className="relative w-[600px] h-[600px] animate-fade-in-scale">
-                        <svg width="100%" height="100%" viewBox="0 0 600 600" className="drop-shadow-2xl">
+                        <svg 
+                            id="main-chart-svg"
+                            width="100%" 
+                            height="100%" 
+                            viewBox="0 0 600 600" 
+                            className="drop-shadow-2xl"
+                        >
                             <defs>
                                 <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
                                     <feGaussianBlur stdDeviation="5" result="blur" />
@@ -270,6 +322,7 @@ const App: React.FC = () => {
                                     outerRadius={item.outerR}
                                     effectiveColor={item.effectiveColor}
                                     isSelected={selectedId === item.goal.id}
+                                    isDimmed={item.isDimmed}
                                     onSelect={(g) => setSelectedId(g.id)}
                                     onContextMenu={handleContextMenu}
                                     onDoubleClick={(g) => setFocusedId(g.id)}
@@ -289,7 +342,7 @@ const App: React.FC = () => {
                     <div className="absolute bottom-6 left-6 text-gray-500 text-xs pointer-events-none">
                         <p className="mb-1"><strong className="text-gray-400">Left Click</strong> to select</p>
                         <p className="mb-1"><strong className="text-gray-400">Right Click</strong> to edit/add</p>
-                        <p><strong className="text-gray-400">Double Click</strong> to focus/drill-down</p>
+                        <p className="mb-1"><strong className="text-gray-400">Double Click</strong> to focus/drill-down</p>
                     </div>
                 </div>
             </div>
