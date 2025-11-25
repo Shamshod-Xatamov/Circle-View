@@ -1,0 +1,5 @@
+{
+  "name": "Goalscape Visualizer",
+  "description": "A hierarchical goal visualization tool using a radial map metaphor. Features dynamic progress tracking, importance weighting, and recursive goal management.",
+  "requestFramePermissions": []
+}
